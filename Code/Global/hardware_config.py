@@ -1,4 +1,4 @@
-"""Load and validate the SinglePendulum hardware configuration."""
+"""Load and validate the active hardware configuration for all controllers."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from typing import Any
 import tomllib
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / "hardware_info.toml"
+
 
 class ConfigError(ValueError):
     """Raised when hardware_info.toml is missing or has invalid values."""
@@ -63,12 +64,8 @@ def load_config(path: str | Path = DEFAULT_CONFIG_PATH) -> AppConfig:
 
     motor_serial = _section(motor, "serial_legacy", config_path)
     sensor_websocket = _section(sensor, "websocket", config_path)
-    serial_port = _required_string(
-        motor_serial, "serial", "motor.serial_legacy", config_path
-    )
-    sensor_ws_url = _required_string(
-        sensor_websocket, "websocket", "sensor.websocket", config_path
-    )
+    serial_port = _required_string(motor_serial, "serial", "motor.serial_legacy", config_path)
+    sensor_ws_url = _required_string(sensor_websocket, "websocket", "sensor.websocket", config_path)
 
     baudrate = motor_serial.get("baudrate", 115200)
     if isinstance(baudrate, bool) or not isinstance(baudrate, int) or baudrate <= 0:
@@ -76,8 +73,4 @@ def load_config(path: str | Path = DEFAULT_CONFIG_PATH) -> AppConfig:
             f"{config_path}: [motor.serial_legacy].baudrate must be a positive integer"
         )
 
-    return AppConfig(
-        motor_serial=serial_port,
-        motor_baudrate=baudrate,
-        sensor_ws_url=sensor_ws_url,
-    )
+    return AppConfig(serial_port, baudrate, sensor_ws_url)

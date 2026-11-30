@@ -193,9 +193,11 @@ class SensorAngleSource:
                 for sensor_name, reading in client.sensors.items():
                     if not isinstance(reading, SensorReading):
                         continue
+                    # Updates can contain only one sensor. Track the last update that
+                    # included this sensor so an unrelated sensor cannot refresh its age.
                     signature = (
+                        client.sensor_updates.get(sensor_name),
                         reading.angle, reading.rad_s, reading.age_us,
-                        client.seq, client.timestamp_us,
                     )
                     if signature != last_signatures.get(sensor_name):
                         snapshot = SensorAngleSample(
