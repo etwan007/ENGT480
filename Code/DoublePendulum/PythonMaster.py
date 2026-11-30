@@ -10,7 +10,7 @@
 # LegacyPi/Code/DoublePendulum/PythonMaster2_swingup.py (the Pi's 2026-10-28 version).
 # Changed here only:
 #   - SYSID_RATIOS = the V2-arm fit (2026-11-04),
-#   - plan files double_swingup_V2_<name>.json, chosen with SWING_PATH or --path (--list shows them),
+#   - plan files in plans/double_swingup_V2_<name>.json, chosen with SWING_PATH or --path (--list shows them),
 #   - PLAN_TRACK_M 0.30 (the plans use +/-0.30 m; abort stays 0.36 m, soft limit 0.40 m),
 #   - arm angles are read from Sensor Server as sensor_1 and sensor_2,
 #   - --plan keeps the stored plan's starting branch (needed for the whip/folded plans).
@@ -120,7 +120,7 @@ G = 9.81   # m/s^2
 # =====================================================================================
 
 # File holding the planned motion. --plan writes it; a normal run reads it.
-# Which planned swing-up to run. Each one is a file double_swingup_V2_<name>.json next to this
+# Which planned swing-up to run. Each one is a file plans/double_swingup_V2_<name>.json next to this
 # script, made for the V2 arms (SYSID_RATIOS above) with |x| <= 0.30 m, |v| <= 0.75 m/s, 8 m/s^2.
 # Pick one here or on the command line:  python3 PythonMaster2_swingup_V2b.py --path same_3.0s
 #   same_3.0s  same way up, 3.0 s, 5 cart reversals (fastest; least forgiving of model errors)
@@ -130,9 +130,10 @@ G = 9.81   # m/s^2
 #   whip_3.5s  whip, 3.5 s, 4 reversals
 #   whip_4.5s  whip, 4.5 s, 6 reversals
 #   folded_4.5s  folded: the arms turn opposite ways, 4.5 s, 7 reversals
-# --list prints the plan files found in this folder.
+# --list prints the plan files found in plans/.
 SWING_PATH = "same_4.0s"
-TRAJECTORY_FILE = HERE / f"double_swingup_V2_{SWING_PATH}.json"
+PLAN_DIRECTORY = HERE / "plans"
+TRAJECTORY_FILE = PLAN_DIRECTORY / f"double_swingup_V2_{SWING_PATH}.json"
 
 # Duration of the swing-up, s. Shorter needs harder accelerations and higher speeds; longer needs
 # more swings and more travel. On the twin, 2.5 s plans tolerated model errors better than 2.0 s
@@ -711,8 +712,9 @@ def plan(args):
            "peak": {"track_m": float(np.abs(z[:, 4]).max()), "speed_m_s": float(np.abs(z[:, 5]).max()),
                     "accel_m_s2": float(np.abs(a).max())},
            "made": datetime.now().astimezone().isoformat(timespec="seconds")}
+    PLAN_DIRECTORY.mkdir(parents=True, exist_ok=True)
     TRAJECTORY_FILE.write_text(json.dumps(out))
-    log("PLAN", f"saved {TRAJECTORY_FILE.name}: {pr['T']:.2f} s, cart within +/-{out['peak']['track_m']:.3f} m, "
+    log("PLAN", f"saved {TRAJECTORY_FILE.relative_to(HERE)}: {pr['T']:.2f} s, cart within +/-{out['peak']['track_m']:.3f} m, "
                 f"up to {out['peak']['speed_m_s']:.2f} m/s and {out['peak']['accel_m_s2']:.1f} m/s^2")
 
 
@@ -777,7 +779,7 @@ def run():
     L_swing = swing_observer_gain()
     kf = SwingKF() if SWING_TIMING_NOISE_MS > 0 else None
     pk = traj["meta"]["peak"]
-    log("START", f"plan {TRAJECTORY_FILE.name} {traj['N'] * SAMPLE_PERIOD_S:.2f} s: cart within +/-{pk['track_m'] * 1000:.0f} mm, up to "
+    log("START", f"plan {TRAJECTORY_FILE.relative_to(HERE)} {traj['N'] * SAMPLE_PERIOD_S:.2f} s: cart within +/-{pk['track_m'] * 1000:.0f} mm, up to "
                  f"{pk['speed_m_s']:.2f} m/s and {pk['accel_m_s2']:.1f} m/s^2; gains ready")
     state = {"msg": "", "samples": (None, None)}
     sensor_source = None
@@ -867,7 +869,7 @@ def run():
                 "sensor_names": list(SENSOR_NAMES), "sensor_uri": sensor_source.uri,
                 "motor_serial": CONFIG.motor_serial, "motor_baudrate": CONFIG.motor_baudrate,
                 "pendulum_count": 2,
-                "script": Path(__file__).name, "swing_timing_noise_ms": SWING_TIMING_NOISE_MS, "swing_path": SWING_PATH, "trajectory_file": TRAJECTORY_FILE.name, "force_columns": "cart acceleration, m/s^2",
+                "script": Path(__file__).name, "swing_timing_noise_ms": SWING_TIMING_NOISE_MS, "swing_path": SWING_PATH, "trajectory_file": str(TRAJECTORY_FILE.relative_to(HERE)), "force_columns": "cart acceleration, m/s^2",
                 "settings": settings, "model_ratios": r, "trajectory": {k: traj["meta"][k] for k in ("T", "peak", "limits", "made")},
                 "reference_upright_1_rad": float(upright1), "reference_aligned_2_rad": float(aligned2),
                 "balance_gain": bal["K"].tolist()}, separators=(",", ":"), default=str), 0.0)
@@ -1192,10 +1194,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Double pendulum swing-up and balance (V2 arms).")
     ap.add_argument("--plan", action="store_true", help="re-make the chosen plan for the arm values in this file")
     ap.add_argument("--path", help="which plan to run, e.g. same_4.0s or whip_3.5s (default: SWING_PATH; --list shows all)")
-    ap.add_argument("--list", action="store_true", help="list the plan files in this folder and stop")
+    ap.add_argument("--list", action="store_true", help="list the plan files in plans/ and stop")
     args = ap.parse_args()
     if args.list:
-        for f in sorted(HERE.glob("double_swingup_V2_*.json")):
+        for f in sorted(PLAN_DIRECTORY.glob("double_swingup_V2_*.json")):
             d = json.loads(f.read_text())
             pk = d["peak"]
             print(f"{f.stem[len('double_swingup_V2_'):]:12s} {d['T']:.1f} s, cart within +/-{pk['track_m'] * 1000:.0f} mm, "
@@ -1203,9 +1205,9 @@ if __name__ == "__main__":
         sys.exit(0)
     if args.path:
         SWING_PATH = args.path
-        TRAJECTORY_FILE = HERE / f"double_swingup_V2_{SWING_PATH}.json"
+        TRAJECTORY_FILE = PLAN_DIRECTORY / f"double_swingup_V2_{SWING_PATH}.json"
     if not TRAJECTORY_FILE.exists() and not args.plan:
-        sys.exit(f"{TRAJECTORY_FILE.name} not found next to this script (try --list)")
+        sys.exit(f"{TRAJECTORY_FILE} not found (try --list)")
     if args.plan:
         plan(None)
     else:

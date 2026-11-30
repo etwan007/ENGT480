@@ -2,7 +2,7 @@
 
 `PythonMaster2_swingup_V2.py` is a copy of the team's `PythonMaster2_swingup.py`, taken from the Pi's 2026-10-28 version at `etwan007/ENGT480` `experiment/legacy-pi-recovery` ba019f9. The original is not changed. The copy adds:
 - `SYSID_RATIOS` set to the V2-arm fit from 2026-11-04 (`P1 5.2253, P2 2.0148, J2r 0.4506, H 0.4027, B1 0.0182, B2 0.0138`).
-- Plan files `double_swingup_V2_<name>.json`. Choose one with `--path <name>` or with `SWING_PATH` at the top of the script. `--list` shows all of them.
+- Plan files are stored in `plans/double_swingup_V2_<name>.json`. Choose one with `--path <name>` or with `SWING_PATH` at the top of the script. `--list` shows plans in that folder.
 - The current controller reads arm 1 and the relative joint angle from Sensor Server sensors `sensor_1` and `sensor_2`.
 - `PLAN_TRACK_M 0.30`. The swing still aborts at 0.36 m, and the soft limit stays at 0.40 m.
 
