@@ -3,7 +3,7 @@
 `PythonMaster2_swingup_V2.py` is a copy of the team's `PythonMaster2_swingup.py`, taken from the Pi's 2026-10-28 version at `etwan007/ENGT480` `experiment/legacy-pi-recovery` ba019f9. The original is not changed. The copy adds:
 - `SYSID_RATIOS` set to the V2-arm fit from 2026-11-04 (`P1 5.2253, P2 2.0148, J2r 0.4506, H 0.4027, B1 0.0182, B2 0.0138`).
 - Plan files `double_swingup_V2_<name>.json`. Choose one with `--path <name>` or with `SWING_PATH` at the top of the script. `--list` shows all of them.
-- `ARM2_CHANNEL = "auto"`, which reads the joint encoder (TX2) from receiver slot 2 or slot 3. TX2 was on slot 3 on 2026-11-04.
+- The current controller reads arm 1 and the relative joint angle from Sensor Server sensors `sensor_1` and `sensor_2`.
 - `PLAN_TRACK_M 0.30`. The swing still aborts at 0.36 m, and the soft limit stays at 0.40 m.
 
 Everything else is unchanged, including tracking gains, balance, recovery, limits and CSV logging.
@@ -69,7 +69,7 @@ Other plans: `--path same_3.5s`, `same_3.0s`, `whip_4.5s`, `whip_3.5s`, `whip_3.
 The prompts are the same as the original script's. CSV logs go to `~/Desktop/DoubleSwingUpV2/run_logs/`.
 
 ## Debug: angle sensors
-`AngleSensorDiagnostic.py` reads the shared `Global.angle_protocol` implementation. Motor power OFF. It reads only the receiver and prints all 3 slots five times a second: raw angle, change since start, age and dropouts. Move one arm at a time to see which slot it is on. Ctrl+C stops it.
+`AngleSensorDiagnostic.py` connects to Sensor Server using the WebSocket address in `Code/hardware_info.toml`. With motor power OFF, it prints `sensor_1` and `sensor_2` angles, rates, ages and timestamps. Move one arm at a time to check which configured sensor tracks it. Ctrl+C stops the client cleanly.
 ```
 cd ~/Desktop/DoubleSwingUpV2
 $HOME/PythonLibraries/bin/python AngleSensorDiagnostic.py

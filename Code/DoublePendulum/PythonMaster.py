@@ -1,10 +1,9 @@
-# PythonMaster2_swingup_V2b.py: PythonMaster2_swingup_V2.py with a radio-aware swing observer
-# (2026-11-04, after rig run swingup_double_20261104_153309: 5 attempts of same_4.0s all drifted off
-# the plan after ~1.5 s). PythonMaster2_swingup_V2.py is not changed. V2b changes only:
-#   - the swing observer trusts each angle reading less when the arm is fast (radio timing noise,
-#     SWING_TIMING_NOISE_MS) and skips readings it has already used (radio gaps), class SwingKF,
+# PythonMaster2_swingup_V2b.py: PythonMaster2_swingup_V2.py with a timing-aware swing observer.
+# The V2 file is not changed. V2b changes only:
+#   - the swing observer trusts each angle reading less when the arm is fast (timing noise,
+#     SWING_TIMING_NOISE_MS) and skips readings it has already used, class SwingKF,
 #   - SWING_DISTURBANCE_RAD_S2 3 -> 10 and SWING_ACCEL_M_S2 5 -> 4 (tuned on the twin with that),
-#   - a radio gap during a swing ends only that attempt; while settling, up to MAX_SETTLE_MISSES.
+#   - a sensor gap during a swing ends only that attempt; while settling, up to MAX_SETTLE_MISSES.
 # Same plans, model, balance, recovery and logging as V2.
 # PythonMaster2_swingup_V2.py: COPY of PythonMaster2_swingup.py for the two V2 arms (2026-11-04).
 # The original is not changed. Source: etwan007/ENGT480 experiment/legacy-pi-recovery ba019f9,
@@ -13,14 +12,15 @@
 #   - SYSID_RATIOS = the V2-arm fit (2026-11-04),
 #   - plan files double_swingup_V2_<name>.json, chosen with SWING_PATH or --path (--list shows them),
 #   - PLAN_TRACK_M 0.30 (the plans use +/-0.30 m; abort stays 0.36 m, soft limit 0.40 m),
-#   - ARM2_CHANNEL: reads the joint encoder from receiver slot 2 or 3 (auto by default),
+#   - arm angles are read from Sensor Server as sensor_1 and sensor_2,
 #   - --plan keeps the stored plan's starting branch (needed for the whip/folded plans).
 # Everything else (tracking gains, balance, recovery, limits, logging) is the original's.
 # Simulation only so far [SIM]: checked on the digital twin with the fitted arms.
 """PythonMaster2_swingup.py - swing the double pendulum up from hanging and balance it.
 
 Run from Code/DoublePendulum on the Pi, next to run_csv_logger.py and
-double_swingup_trajectory.json. Shared angle helpers are provided by Code/Global:
+double_swingup_trajectory.json. Sensor Server URL and Arduino serial device come
+from Code/hardware_info.toml; sensor_1 is arm 1 and sensor_2 is the relative joint angle:
     python3 PythonMaster2_swingup.py            swing up, catch, balance (Ctrl+C stops)
     python3 PythonMaster2_swingup.py --plan     re-plan the swing-up for the arm values below
                                                 (do this after changing them; 1-10 minutes on a Pi)
@@ -70,8 +70,15 @@ from pathlib import Path
 
 import numpy as np
 from scipy.linalg import solve_discrete_are
+from Global.hardware_config import load_config
+from Global.sensor_angle_source import SensorAngleSource
 
 HERE = Path(__file__).resolve().parent
+CONFIG = load_config()
+SENSOR_NAMES = ("sensor_1", "sensor_2")
+# Match the SinglePendulum sensor convention; set an element to -1 if that sensor is reversed.
+SENSOR_ANGLE_SIGNS = (1.0, 1.0)
+SENSOR_MAX_AGE_US = 100_000
 
 # =====================================================================================
 # 1. ARM MODEL  (same meaning as in PythonMaster2_auto_improved.py)
@@ -274,30 +281,22 @@ BALANCE_LOST_DEG = 30.0
 # Used for the swing only; the balance uses BALANCE_LATENCY_MS.
 CONTROL_LATENCY_MS = 8.0
 
-# How old an angle reading is beyond the age the receiver reports, ms: the radio hop from the
-# transmitter (about 1 ms) plus the USB transfer (about 0.5 ms). The observer compares each reading
-# with where it thinks the arm was at that moment, which matters when the arms turn at 10 rad/s.
+# Compare sensor measurements against the observer state at the time they were sampled.
 SENSOR_EXTRA_DELAY_MS = 1.5
 # Largest believable change in the Arduino's step count between two replies (1 m/s = 100 steps per
 # cycle). A bigger jump is a bad reply, not cart motion, and stops the run.
 MAX_STEPS_PER_REPLY = 400
-SAMPLE_PERIOD_S = 0.01       # one cycle per receiver frame (10 ms); change only with the receiver firmware
+SAMPLE_PERIOD_S = 0.01       # controller period, s
 HANGING_SAMPLES = 50         # readings averaged for the hanging calibration; more = steadier reference
 SAMPLE_SPACING_S = 0.02      # pause between those readings, s
 MAX_HANGING_DEVIATION_COUNTS = 80    # arms must hang this still while calibrating (counts; 1 count = 0.022 deg)
-MAX_RUNNING_CONSECUTIVE_MISSES = 5   # unusable angle frames in a row allowed (prediction fills in); more stops the run (5 on the Pi)
-# V2b: during a swing, more than MAX_RUNNING_CONSECUTIVE_MISSES ends only that attempt (the cart
-# brakes and the arms settle for a retry). While waiting or settling, up to this many are allowed
-# before the run stops (the rig run of 2026-11-04 stopped on one 100 ms radio gap while settling).
+MAX_RUNNING_CONSECUTIVE_MISSES = 5   # unusable sensor readings in a row allowed; more stops the run
+# During a swing, more than MAX_RUNNING_CONSECUTIVE_MISSES ends only that attempt (the cart brakes
+# and the arms settle for a retry). While waiting or settling, this many are allowed before stopping.
 MAX_SETTLE_MISSES = 12
 MAX_SETUP_CONSECUTIVE_MISSES = 5     # the same during calibration
 MAX_HANGING_TOTAL_MISSES = 5         # total unusable frames allowed during calibration
-ESP32_PORT, ESP32_BAUD = "/dev/ttyUSB0", 921600        # receiver (protocol v1); change if the Pi names it differently
-# Receiver slot that carries the joint encoder (TX2): 2, 3, or "auto" (the first of slots 2 and 3
-# that is valid when the script starts). On 2026-11-04 TX2 was sending as slot 3 (SENDER_ID 2);
-# "auto" works either way and prints which slot it uses.
-ARM2_CHANNEL = "auto"
-ARDUINO_PORT, ARDUINO_BAUD = "/dev/ttyACM0", 115200    # Arduino Mega running ArduinoSlave.ino
+ARDUINO_PORT, ARDUINO_BAUD = CONFIG.motor_serial, CONFIG.motor_baudrate
 DISTANCE_PER_6400_STEPS_M = 0.638175  # cart travel for 6400 steps (measured; as in the repo)
 STATUS_INTERVAL_S = 0.5      # how often the status line prints, s
 SHOW_BALANCING_LOGS = True   # False hides the status lines (faults still print)
@@ -488,13 +487,16 @@ class SwingKF:
         H = np.array([[1.0, 0.0]])
         P = solve_discrete_are(self.F.T, H.T, self.Qn, np.array([[self.r_enc]]))
         self.P = [P.copy(), P.copy()]
-        self.prev = [None, None]          # (raw counts, age ms) of the last reading of each sensor
+        self.prev = [None, None]          # (per-sensor sequence, timestamp) of last reading
 
-    def is_new(self, n, raw, age):
-        """A reading is new unless it repeats the last one (same counts and its age grew by a frame)."""
+    def is_new(self, n, sample):
+        """Return whether this sensor supplied a new sample since the last cycle."""
+        if sample is None:
+            return False
         p = self.prev[n]
-        self.prev[n] = (raw, age)
-        return p is None or raw != p[0] or age < p[1] + 8
+        signature = (sample.seq, sample.timestamp_us)
+        self.prev[n] = signature
+        return p is None or signature != p
 
     def gains(self, use1, use2, w1, w2):
         jt = SWING_TIMING_NOISE_MS / 1000.0
@@ -748,13 +750,10 @@ def read_exact(port, count, timeout_s=0.1):
     return bytes(data)
 
 
-def signed_count_delta(raw, reference):
-    return (raw - reference + HALF_TURN) % ENCODER_COUNTS - HALF_TURN
-
-
-def circular_mean_counts(readings):
-    phase = np.asarray(readings, dtype=float) * RAD_PER_COUNT
-    return (np.angle(np.mean(np.exp(1j * phase))) % (2 * np.pi)) / RAD_PER_COUNT
+def circular_mean_angles(readings):
+    """Circular mean of radian angles, returned in [-pi, pi)."""
+    phase = np.asarray(readings, dtype=float)
+    return float(np.angle(np.mean(np.exp(1j * phase))))
 
 
 def timer_for_speed(v, hold_error_m, deadband):
@@ -769,7 +768,6 @@ def timer_for_speed(v, hold_error_m, deadband):
 def run():
     import serial
     from run_csv_logger import DOUBLE_COLUMNS, RunCsvLogger
-    from Global.angle_protocol import AnglePacketReader, AngleProtocolError, packet_csv_values
     from Global.angle_packet_fallback import MissingAnglePacketError, collect_valid_samples
 
     r = arm_ratios()
@@ -781,68 +779,82 @@ def run():
     pk = traj["meta"]["peak"]
     log("START", f"plan {TRAJECTORY_FILE.name} {traj['N'] * SAMPLE_PERIOD_S:.2f} s: cart within +/-{pk['track_m'] * 1000:.0f} mm, up to "
                  f"{pk['speed_m_s']:.2f} m/s and {pk['accel_m_s2']:.1f} m/s^2; gains ready")
-    reader = AnglePacketReader()
-    state = {"msg": ""}
+    state = {"msg": "", "samples": (None, None)}
+    sensor_source = None
+    sensor_read_ms = 0.0
 
-    def read_angles(esp32):
-        """Returns (arm 1 counts, joint counts, the other slot's counts): the joint reading always comes
-        second, from the slot chosen by ARM2_CHANNEL."""
-        try:
-            packet = reader.read_latest(esp32)
-        except AngleProtocolError as exc:
-            state["packet"] = None
-            state["msg"] = str(exc)
-            raise MissingAnglePacketError(str(exc)) from exc
-        ang = packet.angles
-        if "j2" not in state:
-            if ARM2_CHANNEL in (2, 3):
-                state["j2"] = int(ARM2_CHANNEL) - 1
-                log("START", f"joint encoder (arm 2) read from receiver slot {ARM2_CHANNEL} (ARM2_CHANNEL)")
-            elif ang[1] != 0xFFFF or ang[2] != 0xFFFF:
-                state["j2"] = 1 if ang[1] != 0xFFFF else 2
-                log("START", f"joint encoder (arm 2) found on receiver slot {state['j2'] + 1} (ARM2_CHANNEL = auto)")
-        j = state.get("j2", 1)
-        state["packet"] = packet
-        state["msg"] = packet.missing_message((0, j))
-        return ang[0], ang[j], ang[3 - j]
+    def read_angles():
+        """Return the latest fresh arm-1 and relative-joint angles in radians."""
+        samples = []
+        angles = []
+        missing = []
+        for name, sign in zip(SENSOR_NAMES, SENSOR_ANGLE_SIGNS):
+            sample = sensor_source.latest(name, max_age_us=SENSOR_MAX_AGE_US)
+            if sample is None or sample.angle is None:
+                sample = sensor_source.latest(name)
+                if sample is None:
+                    missing.append(f"{name}: no reading received")
+                elif sample.angle is None:
+                    missing.append(f"{name}: angle is null (age_us={sample.age_us})")
+                else:
+                    missing.append(f"{name}: reading is stale (age_us={sample.age_us})")
+                angles.append(None)
+            else:
+                angles.append(sign * sample.angle)
+            samples.append(sample)
+        state["samples"] = tuple(samples)
+        if missing:
+            state["msg"] = "; ".join(missing) + (
+                f"; connected={sensor_source.connected}; last_error={sensor_source.last_error}"
+            )
+        else:
+            state["msg"] = ""
+        return tuple(angles)
 
-    def read_required(esp32):
-        raw = read_angles(esp32)
-        if raw[0] == 0xFFFF or raw[1] == 0xFFFF:
+    def read_required():
+        angles = read_angles()
+        if any(angle is None for angle in angles):
             raise MissingAnglePacketError(state["msg"])
-        return raw
+        return angles
 
-    esp32 = arduino = None
+    arduino = None
     run_logger = None
     run_stop_reason = "program exit"
     motor_command_sent = False
     cycle = 0
     off1, offj = math.radians(ARM1_OFFSET_DEG), math.radians(JOINT2_OFFSET_DEG)
     brake = {"v": 0.0}             # last speed sent, for braking at the stop
-    stage = "opening serial ports"
+    stage = "opening Arduino serial port"
     try:
-        esp32 = serial.Serial(ESP32_PORT, ESP32_BAUD, timeout=0.003)
         arduino = serial.Serial(ARDUINO_PORT, ARDUINO_BAUD, timeout=0.003, write_timeout=0.2)
-        log("START", "serial ports open; waiting 3 s for the Arduino")
+        log("START", f"Arduino port open at {ARDUINO_BAUD} baud: {ARDUINO_PORT}")
+        log("START", "Requesting Arduino reset through USB DTR")
+        arduino.dtr = False
+        time.sleep(0.1)
+        arduino.dtr = True
+        log("START", "Reset requested; waiting 3 seconds for Arduino startup")
         time.sleep(3)
         arduino.reset_input_buffer()
-        esp32.reset_input_buffer()
+
+        stage = "connecting SensorClient"
+        sensor_source = SensorAngleSource(uri=CONFIG.sensor_ws_url, sensors=SENSOR_NAMES)
+        log("START", f"Starting SensorClient for {', '.join(SENSOR_NAMES)} at {CONFIG.sensor_ws_url}")
+        sensor_source.start(settle_time=3.0)
 
         stage = "hanging calibration"
         log("READY", "Motor power OFF; center the cart and let BOTH arms hang still")
         input("Press Enter when both arms have stopped swinging: ")
-        reader.discard_pending(esp32)
-        readings, misses = collect_valid_samples(lambda: read_required(esp32)[:2], HANGING_SAMPLES,
+        readings, misses = collect_valid_samples(lambda: read_required(), HANGING_SAMPLES,
                                                  interval_s=SAMPLE_SPACING_S, max_total_misses=MAX_HANGING_TOTAL_MISSES,
                                                  max_consecutive_misses=MAX_SETUP_CONSECUTIVE_MISSES)
         readings = np.asarray(readings, dtype=float)
-        down1, aligned2 = circular_mean_counts(readings[:, 0]), circular_mean_counts(readings[:, 1])
+        down1, aligned2 = circular_mean_angles(readings[:, 0]), circular_mean_angles(readings[:, 1])
         for ch, ref in ((0, down1), (1, aligned2)):
-            dev = float(np.max(np.abs(signed_count_delta(readings[:, ch], ref))))
-            if dev > MAX_HANGING_DEVIATION_COUNTS:
-                raise RuntimeError(f"arm {ch + 1} moved during calibration ({dev:.0f} counts); let it settle and restart")
-        upright1 = (down1 + HALF_TURN) % ENCODER_COUNTS
-        log("CAL", f"arm 1 hanging {down1:.1f} counts (upright {upright1:.1f}); arm 2 aligned {aligned2:.1f} counts")
+            dev = float(np.max(np.abs([wrap(value - ref) for value in readings[:, ch]])))
+            if dev > MAX_HANGING_DEVIATION_COUNTS * RAD_PER_COUNT:
+                raise RuntimeError(f"arm {ch + 1} moved during calibration ({math.degrees(dev):.2f} deg); let it settle and restart")
+        upright1 = wrap(down1 + math.pi)
+        log("CAL", f"arm 1 hanging {down1:+.4f} rad (upright {upright1:+.4f}); arm 2 aligned {aligned2:+.4f} rad")
 
         if SAVE_RUN_CSV:
             filename = datetime.now().astimezone().strftime("swingup_double_%Y%m%d_%H%M%S_%f.csv")
@@ -851,10 +863,13 @@ def run():
             settings = {k: (str(v) if isinstance(v, Path) else v) for k, v in globals().items()
                         if k.isupper() and isinstance(v, (int, float, str, bool, type(None), Path))}
             run_logger.event("config", json.dumps({
-                "schema_version": 2, "angle_protocol_version": 1, "pendulum_count": 2,
+                "schema_version": 3, "sensor_api": "Sensor Server WebSocket",
+                "sensor_names": list(SENSOR_NAMES), "sensor_uri": sensor_source.uri,
+                "motor_serial": CONFIG.motor_serial, "motor_baudrate": CONFIG.motor_baudrate,
+                "pendulum_count": 2,
                 "script": Path(__file__).name, "swing_timing_noise_ms": SWING_TIMING_NOISE_MS, "swing_path": SWING_PATH, "trajectory_file": TRAJECTORY_FILE.name, "force_columns": "cart acceleration, m/s^2",
                 "settings": settings, "model_ratios": r, "trajectory": {k: traj["meta"][k] for k in ("T", "peak", "limits", "made")},
-                "reference_upright_1_counts": float(upright1), "reference_aligned_2_counts": float(aligned2),
+                "reference_upright_1_rad": float(upright1), "reference_aligned_2_rad": float(aligned2),
                 "balance_gain": bal["K"].tolist()}, separators=(",", ":"), default=str), 0.0)
             log("LOG", f"Recording every cycle to {run_logger.path}")
 
@@ -862,7 +877,6 @@ def run():
         log("READY", "Turn motor power ON. Arms hanging still, hands and face clear of the arms' circle")
         input("Then press Enter to swing up: ")
         run_started_at = time.monotonic()
-        reader.discard_pending(esp32)
         motor_command_sent = True
         arduino.write(struct.pack("<i", -65535))
         steps0 = struct.unpack(">h", read_exact(arduino, 2))[0]
@@ -891,28 +905,31 @@ def run():
             stage = "control loop"
             cycle += 1
             cycle_started = time.monotonic()
+            sensor_read_started = cycle_started
             try:
-                raw1, raw2, raw3 = read_angles(esp32)
+                raw1, raw2 = read_angles()
             except MissingAnglePacketError:
-                raw1 = raw2 = raw3 = None
+                raw1 = raw2 = None
+            sensor_read_ms = (time.monotonic() - sensor_read_started) * 1000
             cart_now = cart_m + v_sent * max(0.0, time.monotonic() - t_reply)
 
-            # ---- measurement: angles from upright, repo convention
-            ok1 = raw1 is not None and raw1 != 0xFFFF
-            ok2 = raw2 is not None and raw2 != 0xFFFF
-            th1_m = -signed_count_delta(raw1, upright1) * RAD_PER_COUNT - off1 if ok1 else None
-            jt_m = -signed_count_delta(raw2, aligned2) * RAD_PER_COUNT - offj if ok2 else None
+            # ---- measurement: the first sensor is the absolute arm angle and the second is joint-relative.
+            ok1 = raw1 is not None
+            ok2 = raw2 is not None
+            th1_m = wrap(raw1 - upright1) - off1 if ok1 else None
+            jt_m = wrap(raw2 - aligned2) - offj if ok2 else None
             if not (ok1 and ok2):
                 misses_in_row += 1
                 if mode == "SWING" and misses_in_row > MAX_RUNNING_CONSECUTIVE_MISSES:
-                    log("RUN", f"attempt {attempt}: {misses_in_row} angle frames missing at {k * SAMPLE_PERIOD_S:.2f} s; "
+                    log("RUN", f"attempt {attempt}: {misses_in_row} sensor readings missing at {k * SAMPLE_PERIOD_S:.2f} s; "
                                f"recovering. {state['msg']}")
                     mode, mode_t0 = "RECOVER", cycle_started
                     if run_logger is not None:
-                        run_logger.event("abort", f"mode=SWING; k={k}; angle frames missing", cycle_started - run_started_at)
+                        run_logger.event("abort", f"mode=SWING; k={k}; sensor readings missing",
+                                         cycle_started - run_started_at)
                 limit = MAX_RUNNING_CONSECUTIVE_MISSES if mode == "BALANCE" else max(MAX_SETTLE_MISSES, MAX_RUNNING_CONSECUTIVE_MISSES)
                 if misses_in_row > limit:
-                    raise RuntimeError(f"{misses_in_row} unusable angle frames in a row; stopping. {state['msg']}")
+                    raise RuntimeError(f"{misses_in_row} unusable sensor readings in a row; stopping. {state['msg']}")
             else:
                 misses_in_row = 0
             if first and ok1 and ok2:
@@ -925,21 +942,21 @@ def run():
 
             # ---- observer correction (innovation wrapped: angles stay continuous through full turns)
             L = bal["L"] if mode == "BALANCE" else L_swing
+            samples = state.get("samples", (None, None))
             if kf is not None and mode != "BALANCE":
-                pk_ = state.get("packet")
-                ag = pk_.ages_ms if pk_ is not None else (0, 0, 0)
-                new1 = ok1 and kf.is_new(0, raw1, ag[0])
-                new2 = ok2 and kf.is_new(1, raw2, ag[state.get('j2', 1)])
+                new1 = ok1 and kf.is_new(0, samples[0])
+                new2 = ok2 and kf.is_new(1, samples[1])
                 K1, K2 = kf.gains(new1, ok1 and ok2 and (new1 or new2), x_hat[1], x_hat[3])
                 L = np.zeros((6, 3))
                 L[0, 0], L[1, 0] = K1
                 L[2, 1], L[3, 1] = K2
                 L[4, 2] = 0.9
             innov = np.zeros(3)
-            pkt = state.get("packet")
-            ages = pkt.ages_ms if pkt is not None else (0, 0, 0)
-            d1 = (min(ages[0], 50) + SENSOR_EXTRA_DELAY_MS) / 1000.0     # when each reading was taken
-            d2 = (min(ages[state.get('j2', 1)], 50) + SENSOR_EXTRA_DELAY_MS) / 1000.0
+            s1, s2 = samples
+            age1 = s1.age_us if s1 is not None else 0
+            age2 = s2.age_us if s2 is not None else 0
+            d1 = (min(age1, SENSOR_MAX_AGE_US) / 1000.0 + SENSOR_EXTRA_DELAY_MS) / 1000.0
+            d2 = (min(age2, SENSOR_MAX_AGE_US) / 1000.0 + SENSOR_EXTRA_DELAY_MS) / 1000.0
             if ok1:
                 innov[0] = wrap(th1_m - (x_hat[0] - x_hat[1] * d1))
             if ok1 and ok2:
@@ -1076,14 +1093,24 @@ def run():
 
             if run_logger is not None:
                 deg = math.degrees
+                s1, s2 = state.get("samples", (None, None))
                 run_logger.sample((
-                    "sample", cycle_started - run_started_at, cycle, reader.last_packet.sequence if reader.last_packet else "",
-                    raw1, raw2, raw3, upright1 - deg(off1) * ENCODER_COUNTS / 360.0, aligned2 - deg(offj) * ENCODER_COUNTS / 360.0,
+                    "sample", cycle_started - run_started_at, cycle,
+                    s1.seq if s1 is not None and s1.seq is not None else "",
+                    s1.timestamp_us if s1 is not None and s1.timestamp_us is not None else "",
+                    s1.angle if s1 is not None and s1.angle is not None else "",
+                    s1.rad_s if s1 is not None and s1.rad_s is not None else "",
+                    s1.age_us if s1 is not None else "",
+                    s2.seq if s2 is not None and s2.seq is not None else "",
+                    s2.timestamp_us if s2 is not None and s2.timestamp_us is not None else "",
+                    s2.angle if s2 is not None and s2.angle is not None else "",
+                    s2.rad_s if s2 is not None and s2.rad_s is not None else "",
+                    s2.age_us if s2 is not None else "",
+                    upright1 - off1, aligned2 - offj,
                     th1_m if ok1 else "", deg(th1_m) if ok1 else "", (th1_m + jt_m) if ok1 and ok2 else "",
                     deg(th1_m + jt_m) if ok1 and ok2 else "", jt_m if ok2 else "", deg(jt_m) if ok2 else "",
                     cart_now, steps - steps0, cart_m, *x_hat, *x_hat, a_before, a, v_cmd, 1.0, step_hz, timer,
-                    upright1 - deg(off1) * ENCODER_COUNTS / 360.0, "", "", (time.monotonic() - cycle_started) * 1000, "",
-                    *packet_csv_values(state.get("packet"), reader), msg))
+                    upright1 - off1, sensor_read_ms, "", (time.monotonic() - cycle_started) * 1000, "", msg))
             x_hat = x_pred
             recent_x.append(cart_m)
             now = time.monotonic()
@@ -1149,8 +1176,9 @@ def run():
                     except Exception as exc:
                         log("FAULT", f"Could not send stop command: {exc}")
                 arduino.close()
-            if esp32 is not None and esp32.is_open:
-                esp32.close()
+            if sensor_source is not None:
+                sensor_source.close()
+                log("STOP", "SensorClient stopped and disconnected")
             if cycle:
                 log("STOP", f"Trims found: ARM1_OFFSET_DEG = {math.degrees(off1):.3f}, JOINT2_OFFSET_DEG = "
                             f"{math.degrees(offj):.3f}")

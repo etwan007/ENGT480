@@ -22,9 +22,12 @@ COLUMNS = (
 )
 
 DOUBLE_COLUMNS = (
-    "record_type", "elapsed_s", "cycle", "esp32_packet",
-    "raw_angle_1", "raw_angle_2", "raw_angle_3",
-    "reference_upright_1_counts", "reference_aligned_2_counts",
+    "record_type", "elapsed_s", "cycle",
+    "sensor_1_seq", "sensor_1_timestamp_us", "sensor_1_angle_rad",
+    "sensor_1_rad_s", "sensor_1_age_us",
+    "sensor_2_seq", "sensor_2_timestamp_us", "sensor_2_angle_rad",
+    "sensor_2_rad_s", "sensor_2_age_us",
+    "reference_upright_1_rad", "reference_aligned_2_rad",
     "measured_angle_1_rad", "measured_angle_1_deg",
     "measured_angle_2_rad", "measured_angle_2_deg",
     "joint_angle_2_rad", "joint_angle_2_deg", "cart_used_m",
@@ -38,9 +41,9 @@ DOUBLE_COLUMNS = (
     "previous_force_n", "force_command_n",
     "cart_velocity_command_m_s", "ramp_fraction",
     "step_frequency_hz", "motor_timer_command",
-    "reference_upright_1_next_counts",
+    "reference_upright_1_next_rad",
     "sensor_read_ms", "position_read_ms", "loop_ms",
-    "cycle_period_ms", *TELEMETRY_COLUMNS, "message",
+    "cycle_period_ms", "message",
 )
 
 

@@ -50,6 +50,7 @@ class SensorClient:
         self.reconnect_max_seconds = reconnect_max_seconds
 
         self.sensors: dict[str, SensorReading] = {}
+        self.sensor_updates: dict[str, tuple[int, int]] = {}
         self.seq: int | None = None
         self.timestamp_us: int | None = None
         self.connected = False
@@ -70,6 +71,7 @@ class SensorClient:
         self.requested_sensors = self._validate_sensors(sensors)
         self._subscription_generation += 1
         self.sensors.clear()
+        self.sensor_updates.clear()
         await self._ensure_running()
         await self.wait_connected()
         await self._send_subscription_if_needed()
@@ -280,6 +282,8 @@ class SensorClient:
             )
 
         self.sensors.update(parsed)
+        for name in parsed:
+            self.sensor_updates[name] = (seq, timestamp_us)
         self.seq = seq
         self.timestamp_us = timestamp_us
 

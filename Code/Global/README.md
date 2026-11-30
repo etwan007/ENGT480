@@ -8,6 +8,7 @@ Code/
   Global/
     __init__.py
     physical_parameters.py
+    hardware_config.py
     run_csv_logger.py
     angle_protocol.py
     angle_packet_fallback.py
@@ -55,6 +56,8 @@ Encoder resolution must remain compatible with the receiver firmware.
 - `sensor_client/`: asynchronous WebSocket client for Sensor Server.
 - `sensor_angle_source.py`: synchronous bridge for controller loops, with an
   explicit list of subscribed sensor names.
+- `hardware_config.py`: shared loader for `Code/hardware_info.toml`, including
+  the motor serial device and Sensor Server WebSocket address.
 - `AngleSensorDiagnostic.py`: receiver-only diagnostic for every arm channel.
 
 Run diagnostics from the repository root with
@@ -82,9 +85,11 @@ from Global.physical_parameters import DOUBLE_ARM_1
 from Global.run_csv_logger import RunCsvLogger
 from Global.angle_protocol import AnglePacketReader
 from Global.sensor_angle_source import SensorAngleSource
+from Global.hardware_config import load_config
 
 SENSOR_NAMES = ("sensor_1", "sensor_2")
-sensor_source = SensorAngleSource(uri="ws://127.0.0.1:8765/ws", sensors=SENSOR_NAMES)
+config = load_config()
+sensor_source = SensorAngleSource(uri=config.sensor_ws_url, sensors=SENSOR_NAMES)
 sensor_source.start()
 sensor_1 = sensor_source.latest("sensor_1")
 ```

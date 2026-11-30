@@ -23,6 +23,7 @@ The caller must run these methods inside an asyncio event loop. Calling `subscri
 | `client.connected` | `bool` | True while the WebSocket is connected; false while disconnected or reconnecting. Does not guarantee a new sample has arrived. |
 | `client.seq` | `int \| None` | Sequence number of the latest update; `None` before the first update. Restarts on a new WebSocket connection. |
 | `client.timestamp_us` | `int \| None` | Server monotonic timestamp of the latest update, in microseconds; `None` before the first update. Not Unix time. |
+| `client.sensor_updates` | `dict[str, tuple[int, int]]` | Latest `(seq, timestamp_us)` update that included each sensor. Incremental updates may include only changed sensors. |
 | `client.last_error` | `str \| None` | Most recent connection or API error; cleared after a successful connection and subscription. |
 | `client.requested_sensors` | `tuple[str, ...] \| None` | Deduplicated subscribed names, or `None` before a subscription is selected. |
 

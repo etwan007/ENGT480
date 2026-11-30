@@ -11,7 +11,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from config import load_config
+from Global.hardware_config import load_config
 from Global.run_csv_logger import RunCsvLogger
 from Global.live_offset_keys import LiveOffsetKeys
 from Global.angle_packet_fallback import (MissingAnglePacketError, collect_valid_samples,
