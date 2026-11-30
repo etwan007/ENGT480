@@ -69,7 +69,7 @@ Other plans: `--path same_3.5s`, `same_3.0s`, `whip_4.5s`, `whip_3.5s`, `whip_3.
 The prompts are the same as the original script's. CSV logs go to `~/Desktop/DoubleSwingUpV2/run_logs/`.
 
 ## Debug: angle sensors
-`AngleSensorDiagnostic.py` is an unchanged copy of the Pi's `SinglePendulum/AngleSensorDiagnostic.py` (ba019f9). It uses `angle_protocol.py` from this folder. Motor power OFF. It reads only the receiver and prints all 3 slots five times a second: raw angle, change since start, age and dropouts. Move one arm at a time to see which slot it is on. Ctrl+C stops it.
+`AngleSensorDiagnostic.py` reads the shared `Global.angle_protocol` implementation. Motor power OFF. It reads only the receiver and prints all 3 slots five times a second: raw angle, change since start, age and dropouts. Move one arm at a time to see which slot it is on. Ctrl+C stops it.
 ```
 cd ~/Desktop/DoubleSwingUpV2
 $HOME/PythonLibraries/bin/python AngleSensorDiagnostic.py

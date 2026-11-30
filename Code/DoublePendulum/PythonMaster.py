@@ -1,3 +1,11 @@
+# PythonMaster2_swingup_V2b.py: PythonMaster2_swingup_V2.py with a radio-aware swing observer
+# (2026-11-04, after rig run swingup_double_20261104_153309: 5 attempts of same_4.0s all drifted off
+# the plan after ~1.5 s). PythonMaster2_swingup_V2.py is not changed. V2b changes only:
+#   - the swing observer trusts each angle reading less when the arm is fast (radio timing noise,
+#     SWING_TIMING_NOISE_MS) and skips readings it has already used (radio gaps), class SwingKF,
+#   - SWING_DISTURBANCE_RAD_S2 3 -> 10 and SWING_ACCEL_M_S2 5 -> 4 (tuned on the twin with that),
+#   - a radio gap during a swing ends only that attempt; while settling, up to MAX_SETTLE_MISSES.
+# Same plans, model, balance, recovery and logging as V2.
 # PythonMaster2_swingup_V2.py: COPY of PythonMaster2_swingup.py for the two V2 arms (2026-11-04).
 # The original is not changed. Source: etwan007/ENGT480 experiment/legacy-pi-recovery ba019f9,
 # LegacyPi/Code/DoublePendulum/PythonMaster2_swingup.py (the Pi's 2026-10-28 version).
@@ -11,8 +19,8 @@
 # Simulation only so far [SIM]: checked on the digital twin with the fitted arms.
 """PythonMaster2_swingup.py - swing the double pendulum up from hanging and balance it.
 
-Run from Code/DoublePendulum on the Pi, next to angle_protocol.py, angle_packet_fallback.py,
-run_csv_logger.py and double_swingup_trajectory.json:
+Run from Code/DoublePendulum on the Pi, next to run_csv_logger.py and
+double_swingup_trajectory.json. Shared angle helpers are provided by Code/Global:
     python3 PythonMaster2_swingup.py            swing up, catch, balance (Ctrl+C stops)
     python3 PythonMaster2_swingup.py --plan     re-plan the swing-up for the arm values below
                                                 (do this after changing them; 1-10 minutes on a Pi)
@@ -107,7 +115,7 @@ G = 9.81   # m/s^2
 # File holding the planned motion. --plan writes it; a normal run reads it.
 # Which planned swing-up to run. Each one is a file double_swingup_V2_<name>.json next to this
 # script, made for the V2 arms (SYSID_RATIOS above) with |x| <= 0.30 m, |v| <= 0.75 m/s, 8 m/s^2.
-# Pick one here or on the command line:  python3 PythonMaster2_swingup_V2.py --path same_3.0s
+# Pick one here or on the command line:  python3 PythonMaster2_swingup_V2b.py --path same_3.0s
 #   same_3.0s  same way up, 3.0 s, 5 cart reversals (fastest; least forgiving of model errors)
 #   same_3.5s  same way up, 3.5 s, 6 cart reversals (medium)
 #   same_4.0s  same way up, 4.0 s, 6 cart reversals (slowest; most forgiving)
@@ -170,7 +178,7 @@ SWING_CART_M = 0.25
 SWING_CART_SPEED_M_S = 0.3
 # Extra cart acceleration on top of the plan that counts as large, m/s^2. Larger lets the feedback
 # fight harder to stay on the plan (more robust to model errors, but more motor stress).
-SWING_ACCEL_M_S2 = 5.0
+SWING_ACCEL_M_S2 = 4.0   # V2b: 5.0 in V2
 
 # Give up on an attempt if either arm gets this far from the planned angle, degrees. Past ~40 deg
 # the feedback cannot bring it back; the cart then brakes and the arms are settled for a retry.
@@ -222,7 +230,13 @@ SPEED_DEADBAND_M_S = 0.0003  # tiny speeds hold position with a 1-step dither in
 # but slower to notice the real arms drifting from it. 1-5 worked best on the twin. If the real
 # arms keep drifting from the plan in the same way every attempt, the model is off: re-measure
 # the arms (or use SYSID_RATIOS) before raising this.
-SWING_DISTURBANCE_RAD_S2 = 3.0
+SWING_DISTURBANCE_RAD_S2 = 10.0   # V2b: 3.0 in V2 (the timing-noise term below now does the smoothing)
+# V2b (2026-11-04): the radio adds timing noise. On the rig run swingup_double_20261104_153309 a
+# reading's real age was off by about 2-3 ms (spread), so a fast arm reads up to ~1-2 deg off; the
+# original observer assumed 0.07 deg and chased that noise, and the cart over-corrected. The
+# observer below now treats each reading as ENCODER_NOISE_COUNTS plus this timing noise times the
+# arm's speed, and skips readings it has already used (radio gaps). 0 = the original V2 observer.
+SWING_TIMING_NOISE_MS = 3.0
 
 # =====================================================================================
 # 6. RECOVERY BETWEEN ATTEMPTS
@@ -272,6 +286,10 @@ HANGING_SAMPLES = 50         # readings averaged for the hanging calibration; mo
 SAMPLE_SPACING_S = 0.02      # pause between those readings, s
 MAX_HANGING_DEVIATION_COUNTS = 80    # arms must hang this still while calibrating (counts; 1 count = 0.022 deg)
 MAX_RUNNING_CONSECUTIVE_MISSES = 5   # unusable angle frames in a row allowed (prediction fills in); more stops the run (5 on the Pi)
+# V2b: during a swing, more than MAX_RUNNING_CONSECUTIVE_MISSES ends only that attempt (the cart
+# brakes and the arms settle for a retry). While waiting or settling, up to this many are allowed
+# before the run stops (the rig run of 2026-11-04 stopped on one 100 ms radio gap while settling).
+MAX_SETTLE_MISSES = 12
 MAX_SETUP_CONSECUTIVE_MISSES = 5     # the same during calibration
 MAX_HANGING_TOTAL_MISSES = 5         # total unusable frames allowed during calibration
 ESP32_PORT, ESP32_BAUD = "/dev/ttyUSB0", 921600        # receiver (protocol v1); change if the Pi names it differently
@@ -451,6 +469,49 @@ def swing_observer_gain():
     L[2, 1], L[3, 1] = g
     L[4, 2] = 0.9
     return L
+
+
+class SwingKF:
+    """Per arm (angle, rate) error covariance for the swing observer. The model does the prediction;
+    this only sets how much each reading is trusted: less when the arm is fast (radio timing noise),
+    none for a reading already used, more after a gap."""
+
+    def __init__(self):
+        T = SAMPLE_PERIOD_S
+        self.F = np.array([[1.0, T], [0.0, 1.0]])
+        s = SWING_DISTURBANCE_RAD_S2
+        self.Qn = s * s * np.array([[T ** 4 / 4, T ** 3 / 2], [T ** 3 / 2, T * T]])
+        self.r_enc = (ENCODER_NOISE_COUNTS * RAD_PER_COUNT) ** 2
+        self.reset()
+
+    def reset(self):
+        H = np.array([[1.0, 0.0]])
+        P = solve_discrete_are(self.F.T, H.T, self.Qn, np.array([[self.r_enc]]))
+        self.P = [P.copy(), P.copy()]
+        self.prev = [None, None]          # (raw counts, age ms) of the last reading of each sensor
+
+    def is_new(self, n, raw, age):
+        """A reading is new unless it repeats the last one (same counts and its age grew by a frame)."""
+        p = self.prev[n]
+        self.prev[n] = (raw, age)
+        return p is None or raw != p[0] or age < p[1] + 8
+
+    def gains(self, use1, use2, w1, w2):
+        jt = SWING_TIMING_NOISE_MS / 1000.0
+        R = (self.r_enc + (jt * w1) ** 2,
+             2 * self.r_enc + jt * jt * (w1 * w1 + (w2 - w1) ** 2))
+        out = []
+        for n, use in enumerate((use1, use2)):
+            P = self.F @ self.P[n] @ self.F.T + self.Qn
+            if use:
+                S = P[0, 0] + R[n]
+                K = P[:, 0] / S
+                P = P - np.outer(K, P[0, :])
+            else:
+                K = np.zeros(2)
+            self.P[n] = 0.5 * (P + P.T)
+            out.append(K)
+        return out
 
 
 def tvlqr(traj, r, P_final):
@@ -708,14 +769,15 @@ def timer_for_speed(v, hold_error_m, deadband):
 def run():
     import serial
     from run_csv_logger import DOUBLE_COLUMNS, RunCsvLogger
-    from angle_protocol import AnglePacketReader, AngleProtocolError, packet_csv_values
-    from angle_packet_fallback import MissingAnglePacketError, collect_valid_samples
+    from Global.angle_protocol import AnglePacketReader, AngleProtocolError, packet_csv_values
+    from Global.angle_packet_fallback import MissingAnglePacketError, collect_valid_samples
 
     r = arm_ratios()
     traj = load_trajectory(r)
     bal = balance_design(r)
     Ks = tvlqr(traj, r, bal["P"])
     L_swing = swing_observer_gain()
+    kf = SwingKF() if SWING_TIMING_NOISE_MS > 0 else None
     pk = traj["meta"]["peak"]
     log("START", f"plan {TRAJECTORY_FILE.name} {traj['N'] * SAMPLE_PERIOD_S:.2f} s: cart within +/-{pk['track_m'] * 1000:.0f} mm, up to "
                  f"{pk['speed_m_s']:.2f} m/s and {pk['accel_m_s2']:.1f} m/s^2; gains ready")
@@ -790,7 +852,7 @@ def run():
                         if k.isupper() and isinstance(v, (int, float, str, bool, type(None), Path))}
             run_logger.event("config", json.dumps({
                 "schema_version": 2, "angle_protocol_version": 1, "pendulum_count": 2,
-                "script": "PythonMaster2_swingup_V2.py", "swing_path": SWING_PATH, "trajectory_file": TRAJECTORY_FILE.name, "force_columns": "cart acceleration, m/s^2",
+                "script": Path(__file__).name, "swing_timing_noise_ms": SWING_TIMING_NOISE_MS, "swing_path": SWING_PATH, "trajectory_file": TRAJECTORY_FILE.name, "force_columns": "cart acceleration, m/s^2",
                 "settings": settings, "model_ratios": r, "trajectory": {k: traj["meta"][k] for k in ("T", "peak", "limits", "made")},
                 "reference_upright_1_counts": float(upright1), "reference_aligned_2_counts": float(aligned2),
                 "balance_gain": bal["K"].tolist()}, separators=(",", ":"), default=str), 0.0)
@@ -842,7 +904,14 @@ def run():
             jt_m = -signed_count_delta(raw2, aligned2) * RAD_PER_COUNT - offj if ok2 else None
             if not (ok1 and ok2):
                 misses_in_row += 1
-                if misses_in_row > MAX_RUNNING_CONSECUTIVE_MISSES:
+                if mode == "SWING" and misses_in_row > MAX_RUNNING_CONSECUTIVE_MISSES:
+                    log("RUN", f"attempt {attempt}: {misses_in_row} angle frames missing at {k * SAMPLE_PERIOD_S:.2f} s; "
+                               f"recovering. {state['msg']}")
+                    mode, mode_t0 = "RECOVER", cycle_started
+                    if run_logger is not None:
+                        run_logger.event("abort", f"mode=SWING; k={k}; angle frames missing", cycle_started - run_started_at)
+                limit = MAX_RUNNING_CONSECUTIVE_MISSES if mode == "BALANCE" else max(MAX_SETTLE_MISSES, MAX_RUNNING_CONSECUTIVE_MISSES)
+                if misses_in_row > limit:
                     raise RuntimeError(f"{misses_in_row} unusable angle frames in a row; stopping. {state['msg']}")
             else:
                 misses_in_row = 0
@@ -856,6 +925,16 @@ def run():
 
             # ---- observer correction (innovation wrapped: angles stay continuous through full turns)
             L = bal["L"] if mode == "BALANCE" else L_swing
+            if kf is not None and mode != "BALANCE":
+                pk_ = state.get("packet")
+                ag = pk_.ages_ms if pk_ is not None else (0, 0, 0)
+                new1 = ok1 and kf.is_new(0, raw1, ag[0])
+                new2 = ok2 and kf.is_new(1, raw2, ag[state.get('j2', 1)])
+                K1, K2 = kf.gains(new1, ok1 and ok2 and (new1 or new2), x_hat[1], x_hat[3])
+                L = np.zeros((6, 3))
+                L[0, 0], L[1, 0] = K1
+                L[2, 1], L[3, 1] = K2
+                L[4, 2] = 0.9
             innov = np.zeros(3)
             pkt = state.get("packet")
             ages = pkt.ages_ms if pkt is not None else (0, 0, 0)
@@ -892,6 +971,8 @@ def run():
                     x_hat[0] = math.pi + wrap(th1 - math.pi)        # back onto the plan's branch
                     x_hat[2] = math.pi + wrap(th2 - math.pi)
                     mode, mode_t0, k = "SWING", cycle_started, 0
+                    if kf is not None:
+                        kf.reset()
                     log("RUN", f"*** SWING-UP attempt {attempt} ***")
                     if run_logger is not None:
                         run_logger.event("swing", f"attempt={attempt}", cycle_started - run_started_at)
