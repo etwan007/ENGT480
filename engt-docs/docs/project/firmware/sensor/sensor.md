@@ -1,5 +1,5 @@
 ---
-title: Sensor Server data format
+title: Sensor Server
 description: WebSocket messages, subscriptions, timestamps, and sensor readings.
 sidebar_position: 10
 ---

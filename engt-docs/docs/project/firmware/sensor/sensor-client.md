@@ -6,7 +6,7 @@ sidebar_position: 10
 
 # Sensor Client API
 
-`Global.sensor_client` provides an asynchronous WebSocket client for Sensor Server. Use it from an `asyncio` event loop. The server message schema is documented separately in [Sensor Server data format](./sensor-data.md).
+`Global.sensor_client` provides an asynchronous WebSocket client for Sensor Server. Use it from an `asyncio` event loop. The server message schema is documented separately in [Sensor Server data format](./sensor.md).
 
 ## Connect and read
 
@@ -57,7 +57,7 @@ Calling `subscribe()`, `start()`, or `stop()` starts the connection when needed.
 | `client.last_error` | `str | None` | Latest connection, API, or malformed-update error. |
 | `client.requested_sensors` | `tuple[str, ...] | None` | Deduplicated sensor names, or `None` before selecting a subscription. |
 
-`SensorReading` exposes `angle` in radians, `rad_s` in radians per second, and `age_us`. Angle or velocity can be `None` when the server cannot provide a valid value. See the [data format guide](./sensor-data.md) for units and timestamp semantics.
+`SensorReading` exposes `angle` in radians, `rad_s` in radians per second, and `age_us`. Angle or velocity can be `None` when the server cannot provide a valid value. See the [data format guide](./sensor.md) for units and timestamp semantics.
 
 ## Errors
 

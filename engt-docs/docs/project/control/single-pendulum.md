@@ -44,4 +44,4 @@ Before starting the test, make sure the sensor is connected properly. Otherwise,
 uv run test_sensor_client.py
 ```
 
-For the API contract and reading fields, see the [Sensor Client API](./sensor-client.md) and [Sensor Server data format](./sensor-data.md).
+For the API contract and reading fields, see the [Sensor Client API](../firmware/sensor/sensor-client.md) and [Sensor Server data](../firmware/sensor/sensor.md).

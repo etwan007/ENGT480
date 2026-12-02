@@ -1,6 +1,6 @@
 ---
-title: Controllers and run data
-description: Guides for pendulum controllers and their data.
+title: Control
+description: Guides for pendulum control and run
 sidebar_position: 1
 ---
 
