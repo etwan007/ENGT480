@@ -1,12 +1,12 @@
 ---
 title: Double-pendulum controller
 description: Set up and launch the Double-pendulum controller.
-sidebar_position: 2
+sidebar_position: 3
 ---
 
-# Single-pendulum controller
+# Double-pendulum controller
 
-The active single-pendulum controller is in `Code/DoublePendulum/`. Its `pyproject.toml` and `uv.lock` define the Python environment.
+The active Double-pendulum controller is in `Code/DoublePendulum/`. Its `pyproject.toml` and `uv.lock` define the Python environment.
 
 ## Requirements
 
@@ -27,7 +27,14 @@ uv sync --locked
 From the same directory, start the controller with:
 
 ```sh
-uv run PythonMaster.py
+uv run PythonMaster.py --list
+uv run PythonMaster.py --path same_4.0s
+```
+
+## Debug Sensor
+
+```shell
+uv run AngleSensorDiagnostic.py
 ```
 
 For the API contract and reading fields, see the [Sensor Client API](../firmware/sensor/sensor-client.md) and [Sensor Server data](../firmware/sensor/sensor.md).
