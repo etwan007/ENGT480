@@ -11,7 +11,7 @@ ENGT480/
 |   |-- SinglePendulum/          # Single-pendulum controller and its Python environment
 |   |-- DoublePendulum/          # Double-pendulum controller, model tools, and checks
 |   |-- Global/                  # Shared Python libraries used by controllers
-|   |-- Wireless/                # Legacy wireless firmware and protocol; no longer updated
+|   |-- Wireless/                # ESP Sensor and sensor-server code
 |   |-- ArduinoSlave/            # Arduino motor-control firmware
 |   |-- Old_Code/                # Retained historical code
 |   `-- RunReview/               # Run-log visualizer and example data
@@ -25,7 +25,7 @@ ENGT480/
 - `Code/SinglePendulum/` contains the active single-pendulum Python controller. Its `pyproject.toml` and `uv.lock` define its environment. The root `Code/hardware_info.toml` selects the hardware connections.
 - `Code/DoublePendulum/` contains the active double-pendulum controller, model-generation scripts, controller matrices, automated checks, and an `Archive/` of historical implementations.
 - `Code/Global/` contains shared controller utilities and libraries, including physical parameters, CSV logging, and the asynchronous Sensor Client API and synchronous bridge. Use the Sensor Client API to interact with Sensor Server; keep reusable Python code here when it applies to multiple setups.
-- `Code/Wireless/` contains legacy wireless sensor firmware, protocol documentation, and checks. It is no longer actively updated; use Sensor Client API calls to operate Sensor Server for future work.
+- `Code/Wireless/` ESP Sensor and sensor-server code
 - `Code/ArduinoSlave/` contains the Arduino firmware that receives motor commands.
 - `Code/RunReview/` contains browser-based tools for inspecting run CSV files and example runs.
 - `Code/Old_Code/` preserves earlier code; treat it as historical unless a task explicitly targets it.
