@@ -11,7 +11,6 @@
 #include "esp_mac.h"
 #include "esp_timer.h"
 
-
 #include "mt6701.h"
 #include "sensor_protocol.h"
 #include "sensor_transport.h"
@@ -30,7 +29,6 @@
 #define SAMPLE_TASK_PRIORITY 18U
 #define SENDER_TASK_PRIORITY 7U
 
-
 static const char *TAG = "pendulum_sensor";
 
 static QueueHandle_t s_sample_queue;
@@ -46,7 +44,8 @@ static bool s_control_sequence_valid;
 static uint32_t s_control_session_token;
 static uint32_t s_control_sequence;
 
-typedef struct {
+typedef struct
+{
     bool assigned;
     bool request_pending;
     bool schedule_valid;
@@ -58,7 +57,8 @@ typedef struct {
 
 static device_registration_t s_registration;
 
-typedef struct {
+typedef struct
+{
     bool valid;
     bool request_pending;
     bool request_schedule_valid;
@@ -80,10 +80,12 @@ static uint32_t monotonic_counter_us(void)
 
 static bool set_measurement_mode(bool measuring)
 {
-    if (s_measuring == measuring) {
+    if (s_measuring == measuring)
+    {
         return s_sample_timer_running;
     }
-    if (!s_sample_timer_running) {
+    if (!s_sample_timer_running)
+    {
         return false;
     }
     s_measuring = measuring;
@@ -104,25 +106,31 @@ static bool counter_deadline_reached(uint32_t now_us, uint32_t deadline_us)
 
 static void handle_sensor_control(const sensor_control_command_t *control)
 {
-    if (!s_registration.assigned || control->device_id != s_registration.device_id) {
+    if (!s_registration.assigned || control->device_id != s_registration.device_id)
+    {
         return;
     }
 
     const bool measuring = control->command == SENSOR_CONTROL_START_MEASUREMENT;
     bool accept = !s_control_sequence_valid ||
                   control->session_token != s_control_session_token;
-    if (!accept && control->sequence == s_control_sequence) {
+    if (!accept && control->sequence == s_control_sequence)
+    {
         // Repeated commands are expected until the server receives our ACK.
         accept = s_measuring == measuring;
-    } else if (!accept) {
+    }
+    else if (!accept)
+    {
         const uint32_t delta = control->sequence - s_control_sequence;
         accept = delta < COUNTER_HALF_RANGE_US;
     }
-    if (!accept) {
+    if (!accept)
+    {
         return;
     }
 
-    if (!set_measurement_mode(measuring)) {
+    if (!set_measurement_mode(measuring))
+    {
         return;
     }
     s_control_session_token = control->session_token;
@@ -137,7 +145,8 @@ static void handle_sensor_control(const sensor_control_command_t *control)
     };
     uint8_t packet[SENSOR_PROTOCOL_SENSOR_CONTROL_ACK_SIZE];
     const size_t packet_length = sensor_protocol_encode_sensor_control_ack(&ack, packet);
-    if (packet_length == 0U || !sensor_transport_send(packet, packet_length)) {
+    if (packet_length == 0U || !sensor_transport_send(packet, packet_length))
+    {
         ESP_LOGW(TAG, "Could not send measurement control ACK");
     }
 }
@@ -145,26 +154,31 @@ static void handle_sensor_control(const sensor_control_command_t *control)
 static uint32_t process_time_sync_responses(uint32_t *sync_errors_in_interval)
 {
     uint32_t updates = 0;
-    for (;;) {
+    for (;;)
+    {
         uint8_t packet[128];
         uint32_t device_t4_us;
         const size_t packet_length = sensor_transport_receive(packet, sizeof(packet),
-                                                               &device_t4_us);
-        if (packet_length == 0) {
+                                                              &device_t4_us);
+        if (packet_length == 0)
+        {
             break;
         }
 
         sensor_control_command_t control = {0};
-        if (sensor_protocol_decode_sensor_control(packet, packet_length, &control)) {
+        if (sensor_protocol_decode_sensor_control(packet, packet_length, &control))
+        {
             handle_sensor_control(&control);
             continue;
         }
 
         sensor_registration_response_t registration = {0};
-        if (sensor_protocol_decode_registration_response(packet, (size_t)packet_length, &registration)) {
+        if (sensor_protocol_decode_registration_response(packet, (size_t)packet_length, &registration))
+        {
             if (memcmp(registration.mac, s_station_mac, sizeof(s_station_mac)) == 0 &&
                 s_registration.request_pending && registration.sequence == s_registration.pending_sequence &&
-                registration.device_id <= 0xffU) {
+                registration.device_id <= 0xffU)
+            {
                 s_registration.device_id = registration.device_id;
                 s_registration.assigned = true;
                 s_registration.request_pending = false;
@@ -173,14 +187,13 @@ static uint32_t process_time_sync_responses(uint32_t *sync_errors_in_interval)
             continue;
         }
         sensor_time_sync_response_t response = {0};
-        if (!s_registration.assigned || !sensor_protocol_decode_time_sync_response(packet,
-                                                       (size_t)packet_length,
-                                                       &response) ||
+        if (!s_registration.assigned || !sensor_protocol_decode_time_sync_response(packet, (size_t)packet_length, &response) ||
             response.device_id != s_registration.device_id ||
             !s_clock_sync.request_pending ||
             response.sequence != s_clock_sync.pending_sequence ||
             response.device_t1_us != s_clock_sync.pending_t1_us ||
-            response.sync_token == 0U) {
+            response.sync_token == 0U)
+        {
             continue;
         }
 
@@ -188,12 +201,14 @@ static uint32_t process_time_sync_responses(uint32_t *sync_errors_in_interval)
         const uint32_t server_elapsed_us = response.server_t3_us - response.server_t2_us;
         if (device_elapsed_us >= COUNTER_HALF_RANGE_US ||
             server_elapsed_us >= COUNTER_HALF_RANGE_US ||
-            device_elapsed_us < server_elapsed_us) {
+            device_elapsed_us < server_elapsed_us)
+        {
             s_clock_sync.request_pending = false;
             continue;
         }
         const uint32_t round_trip_us = device_elapsed_us - server_elapsed_us;
-        if (round_trip_us > CLOCK_SYNC_MAX_RTT_US) {
+        if (round_trip_us > CLOCK_SYNC_MAX_RTT_US)
+        {
             s_clock_sync.request_pending = false;
             continue;
         }
@@ -202,7 +217,8 @@ static uint32_t process_time_sync_responses(uint32_t *sync_errors_in_interval)
         const size_t report_length = sensor_protocol_encode_time_sync_report(
             s_registration.device_id, response.sequence, response.device_t1_us, device_t4_us,
             response.sync_token, report);
-        if (report_length == 0U || !sensor_transport_send(report, report_length)) {
+        if (report_length == 0U || !sensor_transport_send(report, report_length))
+        {
             ++(*sync_errors_in_interval);
             s_clock_sync.request_pending = false;
             continue;
@@ -221,11 +237,16 @@ static uint32_t process_time_sync_responses(uint32_t *sync_errors_in_interval)
 static void send_registration_request(uint32_t now_us)
 {
     if (s_registration.assigned || (s_registration.schedule_valid &&
-        !counter_deadline_reached(now_us, s_registration.next_request_us))) return;
+                                    !counter_deadline_reached(now_us, s_registration.next_request_us)))
+        return;
     uint8_t packet[SENSOR_PROTOCOL_REGISTRATION_REQUEST_SIZE];
     const uint32_t sequence = s_registration.next_sequence++;
     const size_t length = sensor_protocol_encode_registration_request(s_station_mac, sequence, packet);
-    if (sensor_transport_send(packet, length)) { s_registration.pending_sequence = sequence; s_registration.request_pending = true; }
+    if (sensor_transport_send(packet, length))
+    {
+        s_registration.pending_sequence = sequence;
+        s_registration.request_pending = true;
+    }
     s_registration.next_request_us = now_us + REGISTRATION_RETRY_US;
     s_registration.schedule_valid = true;
 }
@@ -234,21 +255,28 @@ static void send_time_sync_request(uint32_t now_us,
                                    uint32_t *sync_errors_in_interval)
 {
     if (s_clock_sync.request_schedule_valid &&
-        !counter_deadline_reached(now_us, s_clock_sync.next_request_us)) {
+        !counter_deadline_reached(now_us, s_clock_sync.next_request_us))
+    {
         return;
     }
 
     uint8_t packet[SENSOR_PROTOCOL_SYNC_REQUEST_SIZE];
     const uint32_t device_t1_us = monotonic_counter_us();
     const uint32_t sequence = s_clock_sync.next_sequence++;
-    if (!s_registration.assigned) { return; }
+    if (!s_registration.assigned)
+    {
+        return;
+    }
     const size_t packet_length = sensor_protocol_encode_time_sync_request(
         s_registration.device_id, sequence, device_t1_us, packet);
-    if (sensor_transport_send(packet, packet_length)) {
+    if (sensor_transport_send(packet, packet_length))
+    {
         s_clock_sync.pending_sequence = sequence;
         s_clock_sync.pending_t1_us = device_t1_us;
         s_clock_sync.request_pending = true;
-    } else {
+    }
+    else
+    {
         ++(*sync_errors_in_interval);
     }
     s_clock_sync.next_request_us = now_us + CLOCK_SYNC_INTERVAL_US;
@@ -265,8 +293,10 @@ static void sender_task(void *argument)
     uint32_t sync_updates_in_interval = 0;
     uint32_t interval_start_us = monotonic_counter_us();
 
-    for (;;) {
-        if (!sensor_transport_ready()) {
+    for (;;)
+    {
+        if (!sensor_transport_ready())
+        {
             (void)xQueueReset(s_sample_queue);
             s_clock_sync.valid = false;
             s_clock_sync.request_pending = false;
@@ -282,39 +312,52 @@ static void sender_task(void *argument)
         uint32_t now_us = monotonic_counter_us();
         if (s_clock_sync.valid &&
             (uint32_t)(now_us - s_clock_sync.last_response_us) >
-                CLOCK_SYNC_STALE_AFTER_US) {
+                CLOCK_SYNC_STALE_AFTER_US)
+        {
             s_clock_sync.valid = false;
         }
         send_registration_request(now_us);
-        if (!s_registration.assigned) { (void)xQueueReset(s_sample_queue); vTaskDelay(pdMS_TO_TICKS(10U)); continue; }
+        if (!s_registration.assigned)
+        {
+            (void)xQueueReset(s_sample_queue);
+            vTaskDelay(pdMS_TO_TICKS(10U));
+            continue;
+        }
         send_time_sync_request(now_us, &sync_errors_in_interval);
 
         sensor_sample_t sample;
-        if (xQueueReceive(s_sample_queue, &sample, pdMS_TO_TICKS(100U)) != pdTRUE) {
+        if (xQueueReceive(s_sample_queue, &sample, pdMS_TO_TICKS(100U)) != pdTRUE)
+        {
             continue;
         }
-        if (!sensor_transport_ready()) {
+        if (!sensor_transport_ready())
+        {
             continue;
         }
 
         now_us = monotonic_counter_us();
         if (s_clock_sync.valid &&
             (uint32_t)(now_us - s_clock_sync.last_response_us) >
-                CLOCK_SYNC_STALE_AFTER_US) {
+                CLOCK_SYNC_STALE_AFTER_US)
+        {
             s_clock_sync.valid = false;
         }
         sample.device_id = s_registration.device_id;
         sample.sync_token = s_clock_sync.valid ? s_clock_sync.sync_token : 0U;
         uint8_t packet[SENSOR_PROTOCOL_PACKET_SIZE];
         const size_t packet_length = sensor_protocol_encode_sample(&sample, packet);
-        if (sensor_transport_send(packet, packet_length)) {
+        if (sensor_transport_send(packet, packet_length))
+        {
             ++sent_in_interval;
-        } else {
+        }
+        else
+        {
             ++errors_in_interval;
         }
 
         now_us = monotonic_counter_us();
-        if ((uint32_t)(now_us - interval_start_us) >= SAMPLE_STATS_INTERVAL_US) {
+        if ((uint32_t)(now_us - interval_start_us) >= SAMPLE_STATS_INTERVAL_US)
+        {
             ESP_LOGI(TAG,
                      "Transport packets submitted=%" PRIu32 ", send errors=%" PRIu32
                      ", clock sync updates=%" PRIu32
@@ -345,12 +388,15 @@ static void sampling_task(void *argument)
     uint32_t offline_samples_in_interval = 0;
     uint32_t stats_interval_start_us = monotonic_counter_us();
     bool first_sample = true;
-    for (;;) {
+    for (;;)
+    {
         const uint32_t pending_ticks = ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        if (pending_ticks > 1U) {
+        if (pending_ticks > 1U)
+        {
             const uint32_t missed_slots = pending_ticks - 1U;
             missed_slots_in_interval += missed_slots;
-            if (!first_sample) {
+            if (!first_sample)
+            {
                 sequence += missed_slots;
             }
         }
@@ -361,29 +407,36 @@ static void sampling_task(void *argument)
         first_sample = false;
 
         uint16_t raw_angle = 0;
-        if (mt6701_read_angle(s_mt6701, &raw_angle) == ESP_OK) {
+        if (mt6701_read_angle(s_mt6701, &raw_angle) == ESP_OK)
+        {
             sample.raw_angle = raw_angle;
             sample.status = SENSOR_STATUS_ANGLE_VALID;
-        } else {
+        }
+        else
+        {
             sample.raw_angle = 0U;
             sample.status = SENSOR_STATUS_I2C_ERROR;
             ++i2c_errors_in_interval;
         }
         ++samples_in_interval;
 
-        if (s_network_enabled && sensor_transport_ready()) {
-            if (xQueueSend(s_sample_queue, &sample, 0) != pdTRUE) {
+        if (s_network_enabled && sensor_transport_ready())
+        {
+            if (xQueueSend(s_sample_queue, &sample, 0) != pdTRUE)
+            {
                 ++queue_drops_in_interval;
             }
-        } else {
+        }
+        else
+        {
             ++offline_samples_in_interval;
         }
 
         const uint32_t now_us = monotonic_counter_us();
         const uint32_t elapsed_us = now_us - stats_interval_start_us;
-        if (elapsed_us >= SAMPLE_STATS_INTERVAL_US) {
-            const uint32_t sample_rate_hz = (uint32_t)(
-                ((uint64_t)samples_in_interval * 1000000ULL) / elapsed_us);
+        if (elapsed_us >= SAMPLE_STATS_INTERVAL_US)
+        {
+            const uint32_t sample_rate_hz = (uint32_t)(((uint64_t)samples_in_interval * 1000000ULL) / elapsed_us);
             ESP_LOGI(TAG,
                      "Sampling rate=%" PRIu32 " Hz, reads=%" PRIu32
                      ", I2C errors=%" PRIu32 ", missed timer slots=%" PRIu32
@@ -416,10 +469,13 @@ void app_main(void)
 
     esp_err_t err = esp_read_mac(s_station_mac, ESP_MAC_WIFI_STA);
     const bool station_mac_valid = err == ESP_OK;
-    if (err != ESP_OK) {
+    if (err != ESP_OK)
+    {
         ESP_LOGE(TAG, "Could not read Wi-Fi station MAC: %s", esp_err_to_name(err));
         memset(s_station_mac, 0, sizeof(s_station_mac));
-    } else {
+    }
+    else
+    {
         ESP_LOGI(TAG, "Station MAC=%02X:%02X:%02X:%02X:%02X:%02X",
                  (unsigned)s_station_mac[0], (unsigned)s_station_mac[1],
                  (unsigned)s_station_mac[2], (unsigned)s_station_mac[3],
@@ -431,24 +487,32 @@ void app_main(void)
                                              SENSOR_I2C_CLOCK_HZ,
                                              &s_i2c_bus,
                                              &s_mt6701);
-    if (sensor_err != ESP_OK) {
+    if (sensor_err != ESP_OK)
+    {
         ESP_LOGE(TAG, "MT6701 I2C setup failed: %s", esp_err_to_name(sensor_err));
         s_mt6701 = NULL;
     }
 
     s_sample_queue = xQueueCreate(SAMPLE_QUEUE_LENGTH, sizeof(sensor_sample_t));
-    if (s_sample_queue == NULL) {
+    if (s_sample_queue == NULL)
+    {
         ESP_LOGE(TAG, "Could not allocate task coordination resources");
         return;
     }
 
-    if (!station_mac_valid) {
+    if (!station_mac_valid)
+    {
         ESP_LOGW(TAG, "Network disabled because the station MAC is unavailable");
-    } else {
+    }
+    else
+    {
         err = sensor_transport_start();
-        if (err == ESP_OK) {
+        if (err == ESP_OK)
+        {
             s_network_enabled = true;
-        } else {
+        }
+        else
+        {
             ESP_LOGW(TAG, "Network is disabled: %s", esp_err_to_name(err));
         }
     }
@@ -458,7 +522,8 @@ void app_main(void)
                     SAMPLE_TASK_STACK_SIZE,
                     NULL,
                     SAMPLE_TASK_PRIORITY,
-                    &s_sample_task) != pdPASS) {
+                    &s_sample_task) != pdPASS)
+    {
         ESP_LOGE(TAG, "Could not create sampling task");
         return;
     }
@@ -484,7 +549,8 @@ void app_main(void)
                     SENDER_TASK_STACK_SIZE,
                     NULL,
                     SENDER_TASK_PRIORITY,
-                    NULL) != pdPASS) {
+                    NULL) != pdPASS)
+    {
         ESP_LOGE(TAG, "Could not create sender task");
         s_network_enabled = false;
     }

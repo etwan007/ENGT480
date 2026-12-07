@@ -28,7 +28,8 @@ static int create_udp_socket(void);
 
 static const char *wifi_disconnect_reason_name(uint8_t reason)
 {
-    switch (reason) {
+    switch (reason)
+    {
     case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
         return "4-way handshake timeout; check the WPA2 passphrase/AP security";
     case WIFI_REASON_HANDSHAKE_TIMEOUT:
@@ -44,19 +45,23 @@ static const char *wifi_disconnect_reason_name(uint8_t reason)
 
 static bool wifi_password_is_valid(const char *password, size_t length)
 {
-    if (length == 0U || (length >= 8U && length < 64U)) {
+    if (length == 0U || (length >= 8U && length < 64U))
+    {
         return true;
     }
-    if (length != 64U) {
+    if (length != 64U)
+    {
         return false;
     }
 
-    for (size_t index = 0; index < length; ++index) {
+    for (size_t index = 0; index < length; ++index)
+    {
         const char value = password[index];
         const bool is_digit = value >= '0' && value <= '9';
         const bool is_lower_hex = value >= 'a' && value <= 'f';
         const bool is_upper_hex = value >= 'A' && value <= 'F';
-        if (!is_digit && !is_lower_hex && !is_upper_hex) {
+        if (!is_digit && !is_lower_hex && !is_upper_hex)
+        {
             return false;
         }
     }
@@ -75,12 +80,14 @@ static void wifi_event_handler(void *argument,
 {
     (void)argument;
 
-    if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
+    if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START)
+    {
         xEventGroupSetBits(s_wifi_events, WIFI_RECONNECT_BIT);
         return;
     }
 
-    if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+    if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED)
+    {
         const wifi_event_sta_disconnected_t *event = event_data;
         xEventGroupClearBits(s_wifi_events, WIFI_CONNECTED_BIT);
         xEventGroupSetBits(s_wifi_events, WIFI_RECONNECT_BIT);
@@ -90,7 +97,8 @@ static void wifi_event_handler(void *argument,
         return;
     }
 
-    if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
+    if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP)
+    {
         const ip_event_got_ip_t *event = event_data;
         xEventGroupClearBits(s_wifi_events, WIFI_RECONNECT_BIT);
         xEventGroupSetBits(s_wifi_events, WIFI_CONNECTED_BIT);
@@ -102,21 +110,25 @@ static void wifi_reconnect_task(void *argument)
 {
     (void)argument;
 
-    for (;;) {
+    for (;;)
+    {
         (void)xEventGroupWaitBits(s_wifi_events,
                                   WIFI_RECONNECT_BIT,
                                   pdTRUE,
                                   pdFALSE,
                                   portMAX_DELAY);
-        if (sensor_transport_ready()) {
+        if (sensor_transport_ready())
+        {
             continue;
         }
 
         TickType_t retry_delay = pdMS_TO_TICKS(500U);
         const TickType_t max_retry_delay = pdMS_TO_TICKS(8000U);
-        while (!sensor_transport_ready()) {
+        while (!sensor_transport_ready())
+        {
             const esp_err_t err = esp_wifi_connect();
-            if (err != ESP_OK) {
+            if (err != ESP_OK)
+            {
                 ESP_LOGW(TAG, "esp_wifi_connect failed: %s", esp_err_to_name(err));
             }
 
@@ -125,9 +137,11 @@ static void wifi_reconnect_task(void *argument)
                                       pdFALSE,
                                       pdFALSE,
                                       retry_delay);
-            if (retry_delay < max_retry_delay) {
+            if (retry_delay < max_retry_delay)
+            {
                 retry_delay *= 2U;
-                if (retry_delay > max_retry_delay) {
+                if (retry_delay > max_retry_delay)
+                {
                     retry_delay = max_retry_delay;
                 }
             }
@@ -138,28 +152,33 @@ static void wifi_reconnect_task(void *argument)
 esp_err_t sensor_transport_start(void)
 {
     s_wifi_events = xEventGroupCreate();
-    if (s_wifi_events == NULL) {
+    if (s_wifi_events == NULL)
+    {
         return ESP_ERR_NO_MEM;
     }
     const size_t ssid_length = strlen(SENSOR_WIFI_SSID);
     const size_t password_length = strlen(SENSOR_WIFI_PASSWORD);
-    if (ssid_length == 0) {
+    if (ssid_length == 0)
+    {
         ESP_LOGW(TAG, "Wi-Fi SSID is empty; sampling will run without UDP");
         return ESP_ERR_INVALID_STATE;
     }
     if (ssid_length > sizeof(((wifi_config_t *)0)->sta.ssid) ||
-        password_length > sizeof(((wifi_config_t *)0)->sta.password)) {
+        password_length > sizeof(((wifi_config_t *)0)->sta.password))
+    {
         ESP_LOGE(TAG, "Wi-Fi SSID/password exceeds the ESP-IDF field size");
         return ESP_ERR_INVALID_ARG;
     }
-    if (!wifi_password_is_valid(SENSOR_WIFI_PASSWORD, password_length)) {
+    if (!wifi_password_is_valid(SENSOR_WIFI_PASSWORD, password_length))
+    {
         ESP_LOGE(TAG,
                  "WPA2 password must be 8-63 bytes or a 64-character hexadecimal PSK");
         return ESP_ERR_INVALID_ARG;
     }
 
     if (inet_pton(AF_INET, SENSOR_SERVER_IPV4,
-                  &s_server_address.sin_addr) != 1) {
+                  &s_server_address.sin_addr) != 1)
+    {
         ESP_LOGE(TAG, "Invalid server IPv4 address: %s", SENSOR_SERVER_IPV4);
         return ESP_ERR_INVALID_ARG;
     }
@@ -172,7 +191,8 @@ esp_err_t sensor_transport_start(void)
     ESP_ERROR_CHECK(nvs_flash_init());
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
-    if (esp_netif_create_default_wifi_sta() == NULL) {
+    if (esp_netif_create_default_wifi_sta() == NULL)
+    {
         return ESP_ERR_NO_MEM;
     }
 
@@ -206,12 +226,14 @@ esp_err_t sensor_transport_start(void)
                     WIFI_RECONNECT_TASK_STACK_SIZE,
                     NULL,
                     WIFI_RECONNECT_TASK_PRIORITY,
-                    NULL) != pdPASS) {
+                    NULL) != pdPASS)
+    {
         return ESP_ERR_NO_MEM;
     }
 
     const esp_err_t err = esp_wifi_start();
-    if (err != ESP_OK) {
+    if (err != ESP_OK)
+    {
         return err;
     }
     s_socket = create_udp_socket();
@@ -221,13 +243,15 @@ esp_err_t sensor_transport_start(void)
 static int create_udp_socket(void)
 {
     const int socket_fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);
-    if (socket_fd < 0) {
+    if (socket_fd < 0)
+    {
         ESP_LOGE(TAG, "socket failed: errno=%d", errno);
         return -1;
     }
 
     const int flags = fcntl(socket_fd, F_GETFL, 0);
-    if (flags < 0 || fcntl(socket_fd, F_SETFL, flags | O_NONBLOCK) < 0) {
+    if (flags < 0 || fcntl(socket_fd, F_SETFL, flags | O_NONBLOCK) < 0)
+    {
         ESP_LOGE(TAG, "Could not make UDP socket nonblocking: errno=%d", errno);
         (void)close(socket_fd);
         return -1;
@@ -249,15 +273,18 @@ size_t sensor_transport_receive(uint8_t *packet, size_t capacity, uint32_t *rece
     const ssize_t length = recvfrom(s_socket, packet, capacity, MSG_DONTWAIT,
                                     (struct sockaddr *)&source, &source_length);
     *received_us = (uint32_t)esp_timer_get_time();
-    if (length < 0) {
-        if (errno != EWOULDBLOCK && errno != EAGAIN) {
+    if (length < 0)
+    {
+        if (errno != EWOULDBLOCK && errno != EAGAIN)
+        {
             ESP_LOGW(TAG, "Time-sync recvfrom failed: errno=%d", errno);
         }
         return 0;
     }
     if (source.sin_family != AF_INET ||
         source.sin_addr.s_addr != s_server_address.sin_addr.s_addr ||
-        source.sin_port != s_server_address.sin_port) {
+        source.sin_port != s_server_address.sin_port)
+    {
         return 0;
     }
     return (size_t)length;

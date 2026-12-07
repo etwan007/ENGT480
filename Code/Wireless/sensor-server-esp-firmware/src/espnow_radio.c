@@ -22,7 +22,8 @@ static esp_err_t configure_broadcast_rate(void)
 esp_err_t espnow_radio_start(uint8_t channel, esp_now_recv_cb_t receive_callback)
 {
     esp_err_t err = nvs_flash_init();
-    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND)
+    {
         ESP_ERROR_CHECK(nvs_flash_erase());
         err = nvs_flash_init();
     }
@@ -40,7 +41,8 @@ esp_err_t espnow_radio_start(uint8_t channel, esp_now_recv_cb_t receive_callback
     ESP_ERROR_CHECK(esp_now_init());
     ESP_ERROR_CHECK(esp_now_register_recv_cb(receive_callback));
     esp_now_peer_info_t peer = {.channel = channel, .ifidx = WIFI_IF_STA};
-    for (size_t i = 0; i < sizeof(s_broadcast); ++i) {
+    for (size_t i = 0; i < sizeof(s_broadcast); ++i)
+    {
         peer.peer_addr[i] = s_broadcast[i];
     }
     ESP_ERROR_CHECK(esp_now_add_peer(&peer));

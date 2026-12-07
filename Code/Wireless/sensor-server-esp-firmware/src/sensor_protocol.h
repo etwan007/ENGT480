@@ -23,10 +23,32 @@
 #define SENSOR_CONTROL_STOP_MEASUREMENT 0x02U
 #define SENSOR_STATUS_ANGLE_VALID 0x01U
 #define SENSOR_STATUS_I2C_ERROR 0x02U
-typedef struct { uint16_t device_id; uint32_t sequence; uint32_t timestamp_us; uint16_t raw_angle; uint8_t status; uint32_t sync_token; } sensor_sample_t;
-typedef struct { uint16_t device_id; uint32_t sequence; uint32_t device_t1_us; uint32_t server_t2_us; uint32_t server_t3_us; uint32_t sync_token; } sensor_time_sync_response_t;
-typedef struct { uint8_t mac[6]; uint32_t sequence; uint16_t device_id; } sensor_registration_response_t;
-typedef struct {
+typedef struct
+{
+    uint16_t device_id;
+    uint32_t sequence;
+    uint32_t timestamp_us;
+    uint16_t raw_angle;
+    uint8_t status;
+    uint32_t sync_token;
+} sensor_sample_t;
+typedef struct
+{
+    uint16_t device_id;
+    uint32_t sequence;
+    uint32_t device_t1_us;
+    uint32_t server_t2_us;
+    uint32_t server_t3_us;
+    uint32_t sync_token;
+} sensor_time_sync_response_t;
+typedef struct
+{
+    uint8_t mac[6];
+    uint32_t sequence;
+    uint16_t device_id;
+} sensor_registration_response_t;
+typedef struct
+{
     uint16_t device_id;
     uint8_t command;
     uint32_t session_token;

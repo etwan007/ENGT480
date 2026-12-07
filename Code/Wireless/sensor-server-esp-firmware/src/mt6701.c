@@ -18,7 +18,8 @@ esp_err_t mt6701_init(int sda_gpio,
                       i2c_master_dev_handle_t *device_handle)
 {
     if (bus_handle == NULL || device_handle == NULL || clock_hz == 0 ||
-        !GPIO_IS_VALID_GPIO(sda_gpio) || !GPIO_IS_VALID_GPIO(scl_gpio)) {
+        !GPIO_IS_VALID_GPIO(sda_gpio) || !GPIO_IS_VALID_GPIO(scl_gpio))
+    {
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -32,7 +33,8 @@ esp_err_t mt6701_init(int sda_gpio,
     };
 
     esp_err_t err = i2c_new_master_bus(&bus_config, bus_handle);
-    if (err != ESP_OK) {
+    if (err != ESP_OK)
+    {
         return err;
     }
 
@@ -43,7 +45,8 @@ esp_err_t mt6701_init(int sda_gpio,
     };
 
     err = i2c_master_bus_add_device(*bus_handle, &device_config, device_handle);
-    if (err != ESP_OK) {
+    if (err != ESP_OK)
+    {
         (void)i2c_del_master_bus(*bus_handle);
         *bus_handle = NULL;
     }
@@ -53,7 +56,8 @@ esp_err_t mt6701_init(int sda_gpio,
 esp_err_t mt6701_read_angle(i2c_master_dev_handle_t device_handle,
                             uint16_t *angle)
 {
-    if (device_handle == NULL || angle == NULL) {
+    if (device_handle == NULL || angle == NULL)
+    {
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -67,7 +71,8 @@ esp_err_t mt6701_read_angle(i2c_master_dev_handle_t device_handle,
                                                 &high_byte,
                                                 sizeof(high_byte),
                                                 MT6701_XFER_TIMEOUT_MS);
-    if (err != ESP_OK) {
+    if (err != ESP_OK)
+    {
         return err;
     }
 
@@ -78,7 +83,8 @@ esp_err_t mt6701_read_angle(i2c_master_dev_handle_t device_handle,
                                       &low_byte,
                                       sizeof(low_byte),
                                       MT6701_XFER_TIMEOUT_MS);
-    if (err != ESP_OK) {
+    if (err != ESP_OK)
+    {
         return err;
     }
 
