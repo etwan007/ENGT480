@@ -33,4 +33,8 @@
     .footer {
         background-color: #212121;
     }
+
+    .pagination-nav__link {
+        border-radius: 0.75em;
+    }
 }

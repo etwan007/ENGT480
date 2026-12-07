@@ -144,7 +144,7 @@ const config: Config = {
     prism: {
       theme: prismThemes.vsDark,
       darkTheme: prismThemes.vsDark,
-      additionalLanguages: ['bash', 'toml', 'json'],
+      additionalLanguages: ['bash', 'toml', 'json', 'ini'],
     },
   } satisfies Preset.ThemeConfig,
 };
