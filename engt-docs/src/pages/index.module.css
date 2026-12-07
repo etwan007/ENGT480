@@ -4,81 +4,95 @@
  */
 
 .heroBanner {
-  position: relative;
-  overflow: hidden;
-  height: clamp(26rem, 62vh, 38rem);
-  color: #fff;
-  background-color: #252525;
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: cover;
+    position: relative;
+    overflow: hidden;
+    height: clamp(26rem, 60vh, 38rem);
+    color: #fff;
+    background-color: #252525;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: cover;
 }
 
 .heroContainer {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: stretch;
-  width: 100%;
-  height: 100%;
-  margin-left: 0;
-  padding: 0;
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: stretch;
+    width: 100%;
+    height: 100%;
+    margin-left: 0;
+    padding: 0;
 }
 
 .projectCard {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-self: stretch;
-  width: 33.333%;
-  min-height: 100%;
-  padding: clamp(2rem, 4vw, 4rem);
-  background: rgb(0 0 0 / 68%);
-  backdrop-filter: blur(4px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-self: stretch;
+    width: 33.333%;
+    min-height: 100%;
+    padding: clamp(2rem, 4vw, 4rem);
+    background: rgb(0 0 0 / 68%);
+    backdrop-filter: blur(4px);
 }
 
 .projectTitle {
-  margin-bottom: 0.75rem;
-  color: #fff;
-  font-size: clamp(2.5rem, 6vw, 3rem);
+    margin-bottom: 0.75rem;
+    color: #fff;
+    font-size: clamp(2.5rem, 6vw, 3rem);
 }
 
 .projectSubtitle {
-  margin-bottom: 2rem;
-  color: rgb(255 255 255 / 88%);
-  font-size: clamp(0.75rem, 2vw, 1.0rem);
+    margin-bottom: 2rem;
+    color: rgb(255 255 255 / 88%);
+    font-size: clamp(0.75rem, 2vw, 1rem);
 }
 
 .buttons {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
 }
 
-@media screen and (max-width: 996px) {
-  .heroBanner {
-    height: clamp(25rem, 58vh, 34rem);
-    background-position: 58% center;
-  }
+/* 27-inch 5K displays, commonly around 2560 CSS pixels wide at 2x scaling. */
+@media screen and (min-width: 2400px) and (max-width: 2899px) {
+    .heroBanner {
+        height: clamp(50rem, 60vh, 56rem);
+    }
+}
 
-  .projectCard {
-    width: 50%;
-  }
+/* 32-inch 6K displays, commonly around 3000 CSS pixels wide at 2x scaling. */
+@media screen and (min-width: 2900px) {
+    .heroBanner {
+        height: clamp(54rem, 60vh, 64rem);
+    }
+}
+
+@media screen and (max-width: 1200px) {
+    .heroBanner {
+        height: clamp(25rem, 60vh, 34rem);
+        background-position: 58% center;
+    }
+
+    .projectCard {
+        width: 50%;
+    }
 }
 
 @media screen and (max-width: 576px) {
-  .heroBanner {
-    height: 26rem;
-    background-position: 62% center;
-  }
+    .heroBanner {
+        height: 26rem;
+        background-position: 62% center;
+    }
 
-  .heroContainer {
-    padding: 0;
-  }
+    .heroContainer {
+        padding: 0;
+    }
 
-  .projectCard {
-    width: 100%;
-    padding: 2rem 1.5rem;
-    background: rgb(0 0 0 / 62%);
-  }
+    .projectCard {
+        width: 100%;
+        padding: 2rem 1.5rem;
+        background: rgb(0 0 0 / 62%);
+    }
 }
