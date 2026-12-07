@@ -5,7 +5,7 @@ import type * as Preset from '@docusaurus/preset-classic';
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
 
 const config: Config = {
-  title: 'ENGT 480',
+  title: 'Inverted Pendulum Project',
   tagline: 'Inverted Pendulum Project',
   favicon: 'img/favicon.ico',
 
@@ -116,7 +116,7 @@ const config: Config = {
               to: '/docs/project/base/',
             },
             {
-              label: 'Controllers and run data',
+              label: 'Control',
               to: '/docs/project/control/',
             },
             {
