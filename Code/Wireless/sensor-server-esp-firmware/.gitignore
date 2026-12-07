@@ -1,0 +1,10 @@
+.pio
+src/config.h
+sdkconfig.local
+sdkconfig.c5.local
+/sdkconfig.seeed_xiao_esp32c6
+/sdkconfig.seeed_xiao_esp32c3
+/sdkconfig.seeed_xiao_esp32c5
+/.vscode
+/.venv
+/venv
